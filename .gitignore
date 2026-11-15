@@ -1,0 +1,18 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+
+# أسرار تُفك فقط داخل GitHub Actions — لا تُرفع أبداً
+keystore/
+*.jks
+keystore.properties
+app/src/test/resources/sms_test_cases.json
+out/
+body.md
+caption.txt
+tg.json
+certs.txt
