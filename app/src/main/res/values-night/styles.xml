@@ -2,10 +2,10 @@
 <resources>
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:colorPrimary">@color/primary</item>
-        <item name="android:colorPrimaryDark">@color/hero_ok_start</item>
+        <item name="android:colorPrimaryDark">@color/hero_start</item>
         <item name="android:colorAccent">@color/primary</item>
         <item name="android:colorControlActivated">@color/primary</item>
-        <item name="android:statusBarColor">@color/hero_ok_start</item>
+        <item name="android:statusBarColor">@color/hero_start</item>
         <item name="android:navigationBarColor">@color/nav_bg</item>
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:textColorPrimary">@color/text</item>

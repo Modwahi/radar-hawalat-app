@@ -1,32 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- لوحة ألوان حديثة -->
-    <color name="primary">#4F46E5</color>
-    <color name="primary_dark">#3730A3</color>
+    <!-- هوية الرادار: سماء ليلية + شعاع زمردي -->
+    <color name="primary">#0E9F8E</color>
+    <color name="primary_dark">#0B1B2B</color>
     <color name="on_primary">#FFFFFF</color>
-    <color name="accent">#06B6D4</color>
-    <color name="bg">#F3F5FB</color>
+    <color name="accent">#10B981</color>
+    <color name="bg">#F3F7F6</color>
     <color name="surface">#FFFFFF</color>
-    <color name="surface_alt">#F1F3FA</color>
-    <color name="stroke">#E3E7F1</color>
-    <color name="text">#0F172A</color>
-    <color name="text2">#64748B</color>
-    <color name="ok">#059669</color>
-    <color name="ok_bg">#DCFCE7</color>
-    <color name="warn">#D97706</color>
-    <color name="warn_bg">#FEF3C7</color>
-    <color name="bad">#DC2626</color>
-    <color name="bad_bg">#FEE2E2</color>
-    <color name="info">#4F46E5</color>
-    <color name="info_bg">#E0E7FF</color>
+    <color name="surface_alt">#EAF2F0</color>
+    <color name="stroke">#DCE7E4</color>
+    <color name="text">#0E1C26</color>
+    <color name="text2">#5A6B73</color>
+    <color name="ok">#0E9F6E</color>
+    <color name="ok_bg">#DDF5EA</color>
+    <color name="warn">#C77700</color>
+    <color name="warn_bg">#FFF1D6</color>
+    <color name="bad">#D64545</color>
+    <color name="bad_bg">#FDE6E6</color>
+    <color name="info">#0E7C86</color>
+    <color name="info_bg">#DDF1F2</color>
     <color name="nav_bg">#FFFFFF</color>
-    <color name="nav_indicator">#E0E7FF</color>
-    <color name="shadow">#1A0F172A</color>
-    <!-- تدرّجات الترويسة حسب الحالة -->
-    <color name="hero_ok_start">#4338CA</color>
-    <color name="hero_ok_end">#0891B2</color>
-    <color name="hero_warn_start">#B45309</color>
-    <color name="hero_warn_end">#DB2777</color>
-    <color name="hero_bad_start">#B91C1C</color>
-    <color name="hero_bad_end">#7C3AED</color>
+    <color name="nav_indicator">#DDF1EE</color>
+    <color name="shadow">#1A0E1C26</color>
+    <!-- الترويسة ثابتة اللون (هوية)، والحالة تظهر في لون الحلقات والنقطة -->
+    <color name="hero_start">#0B1B2B</color>
+    <color name="hero_end">#0F3D4A</color>
+    <color name="ring_ok">#34D399</color>
+    <color name="ring_warn">#FBBF24</color>
+    <color name="ring_bad">#F87171</color>
+    <color name="btn_start">#0B8F80</color>
+    <color name="btn_end">#10B981</color>
 </resources>

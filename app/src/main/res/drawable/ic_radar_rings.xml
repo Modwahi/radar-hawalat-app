@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- حلقات الرادار وشعاع المسح في خلفية الترويسة؛ يُلوَّن من الكود حسب الحالة -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="230dp" android:height="230dp"
+    android:viewportWidth="220" android:viewportHeight="220">
+    <path android:strokeColor="#FFFFFFFF" android:strokeAlpha="0.22" android:strokeWidth="1.2" android:fillColor="#00000000"
+        android:pathData="M70,110a40,40 0,1 0,80 0a40,40 0,1 0,-80 0" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeAlpha="0.22" android:strokeWidth="1.2" android:fillColor="#00000000"
+        android:pathData="M38,110a72,72 0,1 0,144 0a72,72 0,1 0,-144 0" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeAlpha="0.22" android:strokeWidth="1.2" android:fillColor="#00000000"
+        android:pathData="M6,110a104,104 0,1 0,208 0a104,104 0,1 0,-208 0" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.16"
+        android:pathData="M110,110L110,6A104,104 0,0 1,200 58Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.6"
+        android:pathData="M105,110a5,5 0,1 0,10 0a5,5 0,1 0,-10 0" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M164,62a4,4 0,1 0,8 0a4,4 0,1 0,-8 0" />
+</vector>

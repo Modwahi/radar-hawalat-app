@@ -39,6 +39,7 @@ import com.radar.hawalat.core.Classifier
 import com.radar.hawalat.core.MessageFormatter
 import com.radar.hawalat.core.Senders
 import com.radar.hawalat.core.StatusText
+import com.radar.hawalat.core.WalletIcons
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
@@ -223,34 +224,45 @@ class MainActivity : Activity() {
 
     /** ألوان دوائر الإجراءات السريعة وشكل الشارات — تُضبط مرة واحدة. */
     private fun styleStaticViews() {
-        listOf(R.id.icTestMsg to R.color.info_bg, R.id.icTest50 to R.color.ok_bg, R.id.icRetry to R.color.warn_bg, R.id.icBeat to R.color.bad_bg)
-            .forEach { (id, c) -> v<View>(id).background = rounded(color(c), 999f) }
+        listOf(R.id.icTestMsg, R.id.icTest50, R.id.icRetry, R.id.icBeat)
+            .forEach { id -> v<View>(id).background = rounded(color(R.color.surface), 999f) }
         v<View>(R.id.statusIcon).background = rounded(0x33FFFFFF, 999f)
         v<View>(R.id.headerPillBox).background = rounded(0x2EFFFFFF, 999f)
-        v<View>(R.id.pulseDot).background = rounded(0xFFFFFFFF.toInt(), 999f)
+        v<View>(R.id.pulseDot).background = rounded(color(R.color.ring_ok), 999f)
+        v<View>(R.id.heroBadge).background = rounded(0x1FFFFFFF, 12f)
         pulse = ObjectAnimator.ofFloat(v<View>(R.id.pulseDot), View.ALPHA, 1f, 0.25f).apply {
             duration = 900; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start()
         }
     }
 
-    /** تدرّج الترويسة ولون شريط الحالة حسب حالة التطبيق. */
+    /**
+     * الترويسة بلون هوية الرادار الثابت (سماء ليلية)، وفي خلفيتها حلقات رادار وشعاع مسح.
+     * الحالة تظهر في لون الحلقات والنقطة النابضة: أخضر يعمل · كهرماني انتبه · أحمر متوقف.
+     */
     private fun applyHeroTone(tone: Tone) {
         if (heroTone == tone) return
         heroTone = tone
-        val (a, b) = when (tone) {
-            Tone.OK, Tone.INFO -> R.color.hero_ok_start to R.color.hero_ok_end
-            Tone.WARN -> R.color.hero_warn_start to R.color.hero_warn_end
-            Tone.BAD -> R.color.hero_bad_start to R.color.hero_bad_end
-        }
-        fun grad(bottomRadius: Float) = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(color(a), color(b))).apply {
-            val r = bottomRadius * resources.displayMetrics.density
+        val ring = color(when (tone) { Tone.OK, Tone.INFO -> R.color.ring_ok; Tone.WARN -> R.color.ring_warn; Tone.BAD -> R.color.ring_bad })
+        val d = resources.displayMetrics.density
+        fun grad(bottomRadius: Float) = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(color(R.color.hero_start), color(R.color.hero_end))).apply {
+            val r = bottomRadius * d
             cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
         }
-        v<View>(R.id.hero).background = grad(32f)
-        v<View>(R.id.logHeader).background = grad(0f)
-        v<View>(R.id.settingsHeader).background = grad(0f)
-        window.statusBarColor = color(a)
-        // استمرار النبض فقط عندما يعمل كل شيء
+        fun withRings(base: GradientDrawable, sizeDp: Int, insetLeftDp: Int, insetTopDp: Int): android.graphics.drawable.Drawable {
+            val rings = getDrawable(R.drawable.ic_radar_rings)!!.mutate().apply { setTint(ring) }
+            return android.graphics.drawable.LayerDrawable(arrayOf(base, rings)).apply {
+                setLayerGravity(1, Gravity.TOP or Gravity.LEFT)
+                setLayerSize(1, (sizeDp * d).toInt(), (sizeDp * d).toInt())
+                setLayerInsetLeft(1, (insetLeftDp * d).toInt())
+                setLayerInsetTop(1, (insetTopDp * d).toInt())
+            }
+        }
+        v<View>(R.id.hero).background = withRings(grad(32f), 240, -60, -40)
+        v<View>(R.id.logHeader).background = withRings(grad(0f), 150, -40, -60)
+        v<View>(R.id.settingsHeader).background = withRings(grad(0f), 150, -40, -60)
+        window.statusBarColor = color(R.color.hero_start)
+        v<View>(R.id.pulseDot).background = rounded(ring, 999f)
+        // النبض فقط عندما يعمل كل شيء
         if (tone == Tone.OK) { if (pulse?.isStarted != true) pulse?.start() } else { pulse?.cancel(); v<View>(R.id.pulseDot).alpha = 1f }
     }
 
@@ -535,18 +547,7 @@ class MainActivity : Activity() {
             if (!compact) elevation = dp(1).toFloat()
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
         }
-        val avatarBg = when (e.category) {
-            Category.CREDIT -> R.color.ok_bg
-            Category.PENDING -> R.color.info_bg
-            else -> R.color.warn_bg
-        }
-        row.addView(TextView(this).apply {
-            text = e.category.emoji
-            textSize = 19f
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
-            background = rounded(color(avatarBg), 999f)
-        })
+        row.addView(avatarFor(e.senderName, e.isNotification, e.category))
         row.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(10) }
@@ -557,7 +558,7 @@ class MainActivity : Activity() {
             addView(TextView(context).apply {
                 text = buildString {
                     append(MessageFormatter.sourceTag(e.source)).append(" · ")
-                    append(e.category.labelAr).append(" · ").append(MessageFormatter.formatClock(e.receivedAt))
+                    append(e.category.emoji).append(' ').append(e.category.labelAr).append(" · ").append(MessageFormatter.formatClock(e.receivedAt))
                     if (compact && !MessageFormatter.sameDay(e.receivedAt, now)) append(" · ").append(MessageFormatter.dayLabel(e.receivedAt, now))
                     if (e.status == Store.Status.SENT && e.sentAt - e.receivedAt > MessageFormatter.LATE_THRESHOLD_MS) append(" · ⏳ متأخرة")
                 }
@@ -871,6 +872,41 @@ class MainActivity : Activity() {
     // =====================================================================
     // إشعارات التطبيقات
     // =====================================================================
+    private val iconCache = HashMap<String, android.graphics.drawable.Drawable?>()
+
+    /**
+     * صورة الجهة: أيقونة المحفظة من هوية المنصة، أو أيقونة التطبيق المثبّت (للإشعارات)،
+     * وإلا رمز التصنيف داخل دائرة.
+     */
+    private fun avatarFor(name: String, notification: Boolean, category: Category): View {
+        val icon = iconCache.getOrPut("$notification|$name") {
+            WalletIcons.keyFor(name)?.let { key ->
+                val id = resources.getIdentifier("wallet_$key", "drawable", packageName)
+                if (id != 0) getDrawable(id) else null
+            } ?: if (notification) {
+                settings.notificationApps.firstOrNull { NotificationSource.appLabel(this, it) == name }
+                    ?.let { pkg -> try { packageManager.getApplicationIcon(pkg) } catch (e: Exception) { null } }
+            } else null
+        }
+        val size = dp(44)
+        if (icon != null) return ImageView(this).apply {
+            setImageDrawable(icon)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = LinearLayout.LayoutParams(size, size)
+            background = rounded(0xFFFFFFFF.toInt(), 999f)
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
+            }
+        }
+        val bg = when (category) { Category.CREDIT -> R.color.ok_bg; Category.PENDING -> R.color.info_bg; else -> R.color.warn_bg }
+        return TextView(this).apply {
+            text = category.emoji; textSize = 19f; gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(size, size)
+            background = rounded(color(bg), 999f)
+        }
+    }
+
     private fun fadeIn(view: View, index: Int) {
         view.alpha = 0f; view.translationY = dp(10).toFloat()
         view.animate().alpha(1f).translationY(0f).setStartDelay((index * 35L).coerceAtMost(300)).setDuration(220).start()

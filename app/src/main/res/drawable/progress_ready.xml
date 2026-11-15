@@ -6,7 +6,7 @@
     <item android:id="@android:id/progress">
         <clip>
             <shape android:shape="rectangle">
-                <gradient android:angle="0" android:startColor="@color/hero_ok_start" android:endColor="@color/hero_ok_end" />
+                <gradient android:angle="0" android:startColor="@color/btn_start" android:endColor="@color/btn_end" />
                 <corners android:radius="999dp" />
             </shape>
         </clip>

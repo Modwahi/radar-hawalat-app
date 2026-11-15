@@ -2,11 +2,12 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- رادار: دوائر + شعاع -->
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="3" android:fillColor="#00000000"
+    <!-- رادار: حلقات + شعاع زمردي + نقطة إشارة -->
+    <path android:strokeColor="#FFFFFF" android:strokeAlpha="0.85" android:strokeWidth="2.5" android:fillColor="#00000000"
         android:pathData="M54,54m-26,0a26,26 0,1 1,52 0a26,26 0,1 1,-52 0" />
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="3" android:fillColor="#00000000"
+    <path android:strokeColor="#FFFFFF" android:strokeAlpha="0.55" android:strokeWidth="2.5" android:fillColor="#00000000"
         android:pathData="M54,54m-15,0a15,15 0,1 1,30 0a15,15 0,1 1,-30 0" />
-    <path android:fillColor="#66BB6A" android:pathData="M54,54L54,28A26,26 0,0 1,76.5 41Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M54,54m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+    <path android:fillColor="#34D399" android:fillAlpha="0.85" android:pathData="M54,54L54,28A26,26 0,0 1,76.5 41Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M54,54m-3.5,0a3.5,3.5 0,1 1,7 0a3.5,3.5 0,1 1,-7 0" />
+    <path android:fillColor="#34D399" android:pathData="M68,38m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
 </vector>

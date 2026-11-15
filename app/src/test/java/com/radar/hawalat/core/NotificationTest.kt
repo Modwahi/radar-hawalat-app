@@ -31,6 +31,26 @@ class NotificationTest {
         assertEquals(Category.CREDIT, c.classifyNotification("تطبيق بنك جديد", "أودع/محمد 3000"))
     }
 
+    // ---------- صيغ حقيقية من إشعارات التطبيقات (لقطة الشاشة) ----------
+    @Test fun floosakNotificationWithoutSpaceIsCredit() {
+        // فلوسك في الإشعار يلصق رقم العملية بكلمة «أستلمت» بلا مسافة
+        assertEquals(Category.CREDIT, c.classifyNotification("مشتريات", "رقم العملية: 93412279أستلمت 3500ر.ي من ع** ع** رصيدك 8000 ر.ي"))
+        // وصيغة الـ SMS بالمسافة ما زالت تعمل
+        assertEquals(Category.CREDIT, c.classify("Floosak", "رقم العملية: 86711213 أستلمت 2500 ر.ي من حسام رصيدك 52895 ر.ي"))
+        assertEquals(Category.CREDIT, c.classify("Floosak", "رقم العملية: 86711213أستلمت 2500 ر.ي من حسام رصيدك 52895 ر.ي"))
+    }
+
+    @Test fun cryptoWalletReceivedIsCreditSentIsNot() {
+        assertEquals(Category.CREDIT, c.classifyNotification("Trust Wallet", "💰 Received: 199.99 USDT\nFrom 0xA010...3bf4"))
+        assertEquals(Category.OTHER, c.classifyNotification("Trust Wallet", "💸 Sent: 99 USDT\nTo 0x4154...B7fB"))
+        // القاعدة خاصة بالإشعارات: SMS بنفس النص لا يتأثر
+        assertEquals(Category.OTHER, c.classify("Jaib", "Received: 5 USDT"))
+    }
+
+    @Test fun kuraimiJawalPurchaseStaysBlocked() {
+        assertEquals(Category.BLOCK_DEBIT, c.classifyNotification("Kuraimi Jawal", "تم خصم مبلغ YER 5,000.00\nمقابل مشترياتك من 1585201\nالمرجع: 63105453"))
+    }
+
     // ---------- القرار ----------
     @Test fun otherNotificationsAreNotSentByDefault() {
         assertEquals(Decision.Drop(Category.OTHER), processor().process(notif("جيب", "عرض", "خصومات حصرية لعملائنا")))

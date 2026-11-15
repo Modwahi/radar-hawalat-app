@@ -30,7 +30,9 @@ class Classifier(private val senders: Senders = Senders.defaults()) {
      */
     fun classifyNotification(title: String?, text: String?): Category {
         if (SECRET.containsMatchIn(TextNormalizer.normalize(title ?: ""))) return Category.BLOCK_SECRET
-        return classifyBody(text)
+        val c = classifyBody(text)
+        if (c == Category.OTHER && NOTIFICATION_CREDIT.containsMatchIn(TextNormalizer.normalize(text ?: ""))) return Category.CREDIT
+        return c
     }
 
     companion object {
@@ -39,5 +41,6 @@ class Classifier(private val senders: Senders = Senders.defaults()) {
         val PENDING = Regex(Rules.PENDING, OPTS)
         val CREDIT = Regex(Rules.CREDIT, OPTS)
         val DEBIT = Regex(Rules.DEBIT, OPTS)
+        val NOTIFICATION_CREDIT = Regex(Rules.NOTIFICATION_CREDIT, OPTS)
     }
 }
