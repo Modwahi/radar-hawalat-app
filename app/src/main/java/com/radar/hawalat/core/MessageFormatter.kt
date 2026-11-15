@@ -9,8 +9,11 @@ object MessageFormatter {
     val ADEN: ZoneId = ZoneId.of("Asia/Aden")
     const val LATE_THRESHOLD_MS = 5 * 60 * 1000L
     const val LATE_NOTE = "⏳ أُرسلت متأخرة"
-    /** علامة الرسائل القادمة من إشعار تطبيق (لا من SMS). */
+    /** مصدر الرسالة يظهر بجانب اسم الجهة في القناة. */
     const val APP_TAG = "🔔 تطبيق"
+    const val SMS_TAG = "📩 SMS"
+
+    fun sourceTag(source: String) = if (source == IncomingMessage.SOURCE_NOTIFICATION) APP_TAG else SMS_TAG
 
     private val TIME = DateTimeFormatter.ofPattern("hh:mm", Locale.US)
     private val DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.US)
@@ -69,8 +72,7 @@ object MessageFormatter {
     ): String {
         val sb = StringBuilder()
         sb.append(category.emoji).append(" <b>").append(escapeHtml(Senders.displayName(sender))).append("</b>")
-        if (source == IncomingMessage.SOURCE_NOTIFICATION) sb.append(" · ").append(APP_TAG)
-        sb.append("\n")
+        sb.append(" · ").append(sourceTag(source)).append("\n")
         sb.append("<blockquote>").append(escapeHtml(body)).append("</blockquote>\n")
         sb.append("🕘 ").append(formatTime(receivedAt)).append(" · 📱 ").append(escapeHtml(phoneName))
         if (sendingAt - receivedAt > LATE_THRESHOLD_MS) sb.append("\n").append(LATE_NOTE)
@@ -84,8 +86,7 @@ object MessageFormatter {
     ): String {
         val sb = StringBuilder()
         sb.append(category.emoji).append(' ').append(Senders.displayName(sender))
-        if (source == IncomingMessage.SOURCE_NOTIFICATION) sb.append(" · ").append(APP_TAG)
-        sb.append('\n')
+        sb.append(" · ").append(sourceTag(source)).append('\n')
         sb.append(body).append('\n')
         sb.append("🕘 ").append(formatTime(receivedAt)).append(" · 📱 ").append(phoneName)
         if (sendingAt - receivedAt > LATE_THRESHOLD_MS) sb.append('\n').append(LATE_NOTE)

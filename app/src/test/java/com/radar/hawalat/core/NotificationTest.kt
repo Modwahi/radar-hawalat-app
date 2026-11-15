@@ -67,7 +67,9 @@ class NotificationTest {
     @Test fun channelFormatMarksAppSource() {
         val out = MessageFormatter.format(Category.CREDIT, "Jaib", "x", 0, "تلفون محمد", 0, IncomingMessage.SOURCE_NOTIFICATION)
         assertTrue(out.startsWith("💰 <b>جيب</b> · 🔔 تطبيق\n<blockquote>x</blockquote>"))
-        assertFalse(MessageFormatter.format(Category.CREDIT, "Jaib", "x", 0, "p").contains("🔔"))
+        val sms = MessageFormatter.format(Category.CREDIT, "Jaib", "x", 0, "p")
+        assertTrue(sms.startsWith("💰 <b>جيب</b> · 📩 SMS\n"))
+        assertFalse(sms.contains("🔔"))
     }
 
     @Test fun statusShowsNotificationLine() {

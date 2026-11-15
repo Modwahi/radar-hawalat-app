@@ -1,6 +1,11 @@
 package com.radar.hawalat.app
 
 import android.Manifest
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
+import android.view.animation.DecelerateInterpolator
+import android.widget.ImageView
+import android.widget.ProgressBar
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -65,10 +70,11 @@ class MainActivity : Activity() {
         settings = AppSettings.get(this)
 
         // ---- التنقل ----
-        v<TextView>(R.id.navHome).setOnClickListener { showTab(Tab.HOME) }
-        v<TextView>(R.id.navLog).setOnClickListener { showTab(Tab.LOG) }
-        v<TextView>(R.id.navSettings).setOnClickListener { showTab(Tab.SETTINGS) }
-        v<TextView>(R.id.btnSeeAll).setOnClickListener { showTab(Tab.LOG) }
+        v<View>(R.id.navHome).setOnClickListener { showTab(Tab.HOME) }
+        v<View>(R.id.navLog).setOnClickListener { showTab(Tab.LOG) }
+        v<View>(R.id.navSettings).setOnClickListener { showTab(Tab.SETTINGS) }
+        v<View>(R.id.btnSeeAll).setOnClickListener { showTab(Tab.LOG) }
+        styleStaticViews()
 
         // ---- مفتاح التفعيل (مع تأكيد عند الإيقاف) ----
         enabledSwitch.isChecked = settings.enabled
@@ -84,13 +90,13 @@ class MainActivity : Activity() {
         }
 
         // ---- إجراءات سريعة ----
-        v<TextView>(R.id.btnTestMsg).setOnClickListener { sendTestMessage() }
-        v<TextView>(R.id.btnTest50).setOnClickListener { runLast50() }
-        v<TextView>(R.id.btnRetry).setOnClickListener {
+        v<View>(R.id.btnTestMsg).setOnClickListener { sendTestMessage() }
+        v<View>(R.id.btnTest50).setOnClickListener { runLast50() }
+        v<View>(R.id.btnRetry).setOnClickListener {
             SendWorker.schedule(this, force = true)
             showResult(R.id.actionResult, Tone.INFO, "🔁 بدأت محاولة إرسال ما في الطابور.")
         }
-        v<TextView>(R.id.btnBeat).setOnClickListener { updateHeartbeat() }
+        v<View>(R.id.btnBeat).setOnClickListener { updateHeartbeat() }
 
         // ---- الإعدادات ----
         loadFields()
@@ -121,6 +127,12 @@ class MainActivity : Activity() {
         v<TextView>(R.id.btnNotifAccess).setOnClickListener { requestNotificationAccess() }
         v<TextView>(R.id.btnNotifApps).setOnClickListener { pickNotificationApps() }
         v<TextView>(R.id.btnNotifSamples).setOnClickListener { showNotificationSamples() }
+        v<TextView>(R.id.btnNotifRecent).setOnClickListener { addFromRecentNotifications() }
+        v<TextView>(R.id.btnNotifRestart).setOnClickListener {
+            NotificationSource.restart(this)
+            toast("أُعيد تشغيل خدمة الإشعارات")
+            ui.postDelayed({ refresh() }, 1500)
+        }
         v<Switch>(R.id.notifOtherSwitch).apply {
             isChecked = settings.notificationSendOther
             setOnCheckedChangeListener { _, on ->
@@ -151,7 +163,12 @@ class MainActivity : Activity() {
         Heartbeat.runNow(this) { runOnUiThread { refresh() } }
     }
 
-    override fun onResume() { super.onResume(); ui.post(refresher) }
+    override fun onResume() {
+        super.onResume()
+        ui.post(refresher)
+        // بعض الأجهزة توقف خدمة الإشعارات بعد تحديث التطبيق رغم بقاء الصلاحية: نطلب إعادة ربطها.
+        if (settings.notificationApps.isNotEmpty() && NotificationSource.hasAccess(this)) NotificationSource.rebind(this)
+    }
     override fun onPause() { super.onPause(); ui.removeCallbacks(refresher) }
 
     @Deprecated("Deprecated in Java")
@@ -163,17 +180,91 @@ class MainActivity : Activity() {
     // التبويبات
     // =====================================================================
     private fun showTab(t: Tab) {
+        val changed = tab != t
         tab = t
-        v<View>(R.id.tabHome).visibility = if (t == Tab.HOME) View.VISIBLE else View.GONE
-        v<View>(R.id.tabLog).visibility = if (t == Tab.LOG) View.VISIBLE else View.GONE
-        v<View>(R.id.tabSettings).visibility = if (t == Tab.SETTINGS) View.VISIBLE else View.GONE
-        for ((id, tt) in listOf(R.id.navHome to Tab.HOME, R.id.navLog to Tab.LOG, R.id.navSettings to Tab.SETTINGS)) {
-            val nav = v<TextView>(id)
-            val active = tt == t
-            nav.setTextColor(color(if (active) R.color.primary_text_btn else R.color.text2))
-            nav.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
+        val views = mapOf(Tab.HOME to R.id.tabHome, Tab.LOG to R.id.tabLog, Tab.SETTINGS to R.id.tabSettings)
+        views.forEach { (tt, id) -> v<View>(id).visibility = if (tt == t) View.VISIBLE else View.GONE }
+        // انتقال ناعم بين التبويبات
+        v<View>(views.getValue(t)).apply {
+            if (changed) {
+                alpha = 0f; translationY = dp(18).toFloat()
+                animate().alpha(1f).translationY(0f).setDuration(240).setInterpolator(DecelerateInterpolator()).start()
+            }
         }
+        val nav = listOf(
+            Triple(Tab.HOME, R.id.navHomeIcon, R.id.navHomeLabel),
+            Triple(Tab.LOG, R.id.navLogIcon, R.id.navLogLabel),
+            Triple(Tab.SETTINGS, R.id.navSettingsIcon, R.id.navSettingsLabel),
+        )
+        for ((tt, iconId, labelId) in nav) {
+            val active = tt == t
+            v<ImageView>(iconId).apply {
+                imageTintList = ColorStateList.valueOf(color(if (active) R.color.primary_text_btn else R.color.text2))
+                background = if (active) getDrawable(R.drawable.bg_nav_indicator) else null
+                if (active && changed) { scaleX = 0.8f; scaleY = 0.8f; animate().scaleX(1f).scaleY(1f).setDuration(200).start() }
+            }
+            v<TextView>(labelId).apply {
+                setTextColor(color(if (active) R.color.primary_text_btn else R.color.text2))
+                setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
+            }
+        }
+        lastLogSig = ""
         refresh()
+    }
+
+    // =====================================================================
+    // لمسات التصميم
+    // =====================================================================
+    private var heroTone: Tone? = null
+    private var pulse: ObjectAnimator? = null
+    private var lastRecentSig = ""
+    private var lastLogSig = ""
+    private val shownNumbers = HashMap<Int, Int>()
+
+    /** ألوان دوائر الإجراءات السريعة وشكل الشارات — تُضبط مرة واحدة. */
+    private fun styleStaticViews() {
+        listOf(R.id.icTestMsg to R.color.info_bg, R.id.icTest50 to R.color.ok_bg, R.id.icRetry to R.color.warn_bg, R.id.icBeat to R.color.bad_bg)
+            .forEach { (id, c) -> v<View>(id).background = rounded(color(c), 999f) }
+        v<View>(R.id.statusIcon).background = rounded(0x33FFFFFF, 999f)
+        v<View>(R.id.headerPillBox).background = rounded(0x2EFFFFFF, 999f)
+        v<View>(R.id.pulseDot).background = rounded(0xFFFFFFFF.toInt(), 999f)
+        pulse = ObjectAnimator.ofFloat(v<View>(R.id.pulseDot), View.ALPHA, 1f, 0.25f).apply {
+            duration = 900; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start()
+        }
+    }
+
+    /** تدرّج الترويسة ولون شريط الحالة حسب حالة التطبيق. */
+    private fun applyHeroTone(tone: Tone) {
+        if (heroTone == tone) return
+        heroTone = tone
+        val (a, b) = when (tone) {
+            Tone.OK, Tone.INFO -> R.color.hero_ok_start to R.color.hero_ok_end
+            Tone.WARN -> R.color.hero_warn_start to R.color.hero_warn_end
+            Tone.BAD -> R.color.hero_bad_start to R.color.hero_bad_end
+        }
+        fun grad(bottomRadius: Float) = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(color(a), color(b))).apply {
+            val r = bottomRadius * resources.displayMetrics.density
+            cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+        }
+        v<View>(R.id.hero).background = grad(32f)
+        v<View>(R.id.logHeader).background = grad(0f)
+        v<View>(R.id.settingsHeader).background = grad(0f)
+        window.statusBarColor = color(a)
+        // استمرار النبض فقط عندما يعمل كل شيء
+        if (tone == Tone.OK) { if (pulse?.isStarted != true) pulse?.start() } else { pulse?.cancel(); v<View>(R.id.pulseDot).alpha = 1f }
+    }
+
+    /** عدّاد يتحرك من القيمة السابقة إلى الجديدة. */
+    private fun animateNumber(id: Int, value: Int) {
+        val tv = v<TextView>(id)
+        val from = shownNumbers[id]
+        shownNumbers[id] = value
+        if (from == null || from == value) { tv.text = value.toString(); return }
+        ValueAnimator.ofInt(from, value).apply {
+            duration = 500; interpolator = DecelerateInterpolator()
+            addUpdateListener { tv.text = (it.animatedValue as Int).toString() }
+            start()
+        }
     }
 
     // =====================================================================
@@ -222,10 +313,8 @@ class MainActivity : Activity() {
             !batteryOk -> St("🟢", "يعمل", "لكن التطبيق غير معفى من تحسين البطارية — قد يتوقف.", Tone.OK, "طلب الإعفاء") { requestBatteryExemption() }
             else -> St("🟢", "يعمل ويراقب الرسائل", Store.lastSent(this)?.let { "آخر حوالة: ${it.first} · ${MessageFormatter.ago(it.second, now)}" } ?: "لم تُرسل أي حوالة بعد.", Tone.OK, null, null)
         }
-        v<TextView>(R.id.statusIcon).apply {
-            text = st.icon
-            background = rounded(color(toneBg(st.tone)), 999f)
-        }
+        applyHeroTone(st.tone)
+        v<TextView>(R.id.statusIcon).text = st.icon
         v<TextView>(R.id.statusTitle).text = st.title
         v<TextView>(R.id.statusSub).text = st.sub
         v<TextView>(R.id.statusAction).apply {
@@ -236,20 +325,16 @@ class MainActivity : Activity() {
         if (enabledSwitch.isChecked != settings.enabled) {
             suppressSwitch = true; enabledSwitch.isChecked = settings.enabled; suppressSwitch = false
         }
-        v<TextView>(R.id.headerPill).apply {
-            text = when (st.tone) { Tone.OK -> "● يعمل"; Tone.WARN -> "● انتبه"; Tone.BAD -> "● متوقف"; Tone.INFO -> "●" }
-            setTextColor(color(toneFg(st.tone)))
-            background = rounded(color(toneBg(st.tone)), 999f)
-        }
+        v<TextView>(R.id.headerPill).text = when (st.tone) { Tone.OK -> "يعمل"; Tone.WARN -> "انتبه"; Tone.BAD -> "متوقف"; Tone.INFO -> "" }
 
         // ---- الأرقام ----
-        v<TextView>(R.id.statSent).text = s.log.count { it.status == Store.Status.SENT && MessageFormatter.sameDay(it.sentAt, now) }.toString()
-        v<TextView>(R.id.statQueue).apply {
-            text = s.queue.toString()
-            setTextColor(color(if (s.queue > 0) R.color.warn else R.color.text))
-        }
-        v<TextView>(R.id.statBlocked).text = s.blocked.toString()
-        (v<TextView>(R.id.statBlocked).parent as View).setOnClickListener {
+        animateNumber(R.id.statSent, s.log.count { it.status == Store.Status.SENT && MessageFormatter.sameDay(it.sentAt, now) })
+        animateNumber(R.id.statQueue, s.queue)
+        v<TextView>(R.id.statQueue).setTextColor(color(if (s.queue > 0) R.color.warn else R.color.text))
+        animateNumber(R.id.statBlocked, s.blocked)
+        v<View>(R.id.tileSent).setOnClickListener { showTab(Tab.LOG) }
+        v<View>(R.id.tileQueue).setOnClickListener { if (s.queue > 0) SendWorker.schedule(this, force = true); toast(if (s.queue > 0) "جارٍ إرسال ما في الطابور…" else "الطابور فارغ ✓") }
+        v<View>(R.id.tileBlocked).setOnClickListener {
             info("الرسائل المحجوبة", buildString {
                 append("🔒 رموز تحقق وكلمات سر: ").append(s.counters[Category.BLOCK_SECRET.name]).append('\n')
                 append("⛔ خصومات ومشتريات: ").append(s.counters[Category.BLOCK_DEBIT.name]).append('\n')
@@ -264,10 +349,14 @@ class MainActivity : Activity() {
         renderChecklist(smsOk, batteryOk, s.hb)
 
         // ---- آخر العمليات ----
-        val recent = v<LinearLayout>(R.id.recentList)
-        recent.removeAllViews()
-        if (s.log.isEmpty()) recent.addView(hint("لا توجد عمليات بعد. ستظهر هنا كل حوالة تُرسل للقناة."))
-        s.log.take(5).forEach { recent.addView(logRow(it, now, compact = true)) }
+        val recentSig = s.log.take(5).joinToString { "${it.id}:${it.status}" } + MessageFormatter.dayLabel(now, now)
+        if (recentSig != lastRecentSig) {
+            lastRecentSig = recentSig
+            val recent = v<LinearLayout>(R.id.recentList)
+            recent.removeAllViews()
+            if (s.log.isEmpty()) recent.addView(hint("لا توجد عمليات بعد. ستظهر هنا كل حوالة تُرسل للقناة."))
+            s.log.take(5).forEachIndexed { i, e -> recent.addView(logRow(e, now, compact = true).also { fadeIn(it, i) }) }
+        }
 
         // ---- سطر المؤشّر ----
         v<TextView>(R.id.heartbeatLine).text = when {
@@ -297,6 +386,15 @@ class MainActivity : Activity() {
             else -> Tone.OK to "✅ يعمل ويراقب ${apps.size} تطبيق: ${names.joinToString("، ")}"
         }
         showResult(R.id.notifStatus, tone, text)
+        val d = NotificationSource.diagnostics(this)
+        val now = System.currentTimeMillis()
+        v<TextView>(R.id.notifDiag).text = when {
+            !access -> ""
+            d.lastAnyAt == 0L -> "⚠️ الخدمة لم تستقبل أي إشعار بعد. إن وصلتك إشعارات ولم يتغير هذا السطر، اضغط «إعادة تشغيل خدمة الإشعارات»."
+            else -> "🩺 الخدمة تستقبل الإشعارات · آخر إشعار (من أي تطبيق): ${MessageFormatter.ago(d.lastAnyAt, now)}"
+        }
+        v<View>(R.id.btnNotifRestart).visibility = if (access) View.VISIBLE else View.GONE
+        v<View>(R.id.btnNotifRecent).visibility = if (access) View.VISIBLE else View.GONE
         v<View>(R.id.btnNotifAccess).visibility = if (access) View.GONE else View.VISIBLE
         v<TextView>(R.id.btnNotifApps).text = if (apps.isEmpty()) "اختيار التطبيقات" else "تعديل التطبيقات المختارة (${apps.size})"
     }
@@ -318,8 +416,22 @@ class MainActivity : Activity() {
             Item(NotificationSource.hasAccess(this), "قراءة إشعارات تطبيقات البنوك", "اضغط لمنح الصلاحية") { requestNotificationAccess() },
         ))
         val list = v<LinearLayout>(R.id.checklist)
+        val sig = items.joinToString { if (it.ok) "1" else "0" }
+        val done = items.count { it.ok }
+        val bar = v<ProgressBar>(R.id.readyBar)
+        val target = done * 1000 / items.size
+        if (bar.progress != target) ObjectAnimator.ofInt(bar, "progress", bar.progress, target).setDuration(600).start()
+        v<View>(R.id.readyAll).visibility = if (done == items.size) View.VISIBLE else View.GONE
+        v<TextView>(R.id.readyScore).apply {
+            text = "$done / ${items.size}"
+            setTextColor(color(if (done == items.size) R.color.ok else R.color.warn))
+            background = rounded(color(if (done == items.size) R.color.ok_bg else R.color.warn_bg), 999f)
+        }
+        if (list.tag == sig) return
+        list.tag = sig
         list.removeAllViews()
-        items.forEach { item ->
+        // نعرض فقط البنود الناقصة — الجاهز لا يحتاج انتباه.
+        items.filter { !it.ok }.forEach { item ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -345,11 +457,6 @@ class MainActivity : Activity() {
             if (!item.ok) row.addView(TextView(this).apply { text = "‹"; textSize = 20f; setTextColor(color(R.color.text2)) })
             list.addView(row)
         }
-        val done = items.count { it.ok }
-        v<TextView>(R.id.readyScore).apply {
-            text = "$done / ${items.size}"
-            setTextColor(color(if (done == items.size) R.color.ok else R.color.warn))
-        }
     }
 
     // =====================================================================
@@ -366,7 +473,7 @@ class MainActivity : Activity() {
                     setPadding(dp(14), dp(7), dp(14), dp(7))
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) }
                     tag = status
-                    setOnClickListener { logFilter = status; styleFilters(); refresh() }
+                    setOnClickListener { logFilter = status; styleFilters(); lastLogSig = ""; refresh() }
                 })
             }
         styleFilters()
@@ -384,9 +491,13 @@ class MainActivity : Activity() {
     }
 
     private fun renderLog(log: List<Store.LogEntry>, now: Long) {
+        val items = log.filter { logFilter == null || it.status == logFilter }
+        val sig = "$logFilter|" + items.joinToString { "${it.id}:${it.status}" } + MessageFormatter.dayLabel(now, now)
+        if (sig == lastLogSig) return
+        lastLogSig = sig
+        v<TextView>(R.id.logCount).text = "${log.size} عملية"
         val list = v<LinearLayout>(R.id.logList)
         list.removeAllViews()
-        val items = log.filter { logFilter == null || it.status == logFilter }
         if (items.isEmpty()) {
             list.addView(hint(if (log.isEmpty()) "السجل فارغ. كل حوالة تُرسل للقناة ستظهر هنا (آخر ${Store.LOG_MAX} عملية)." else "لا توجد عمليات بهذا الفلتر.").apply {
                 gravity = Gravity.CENTER; setPadding(0, dp(40), 0, 0)
@@ -406,7 +517,7 @@ class MainActivity : Activity() {
                     setPadding(dp(4), dp(16), dp(4), dp(4))
                 })
             }
-            list.addView(logRow(e, now, compact = false))
+            list.addView(logRow(e, now, compact = false).also { fadeIn(it, list.childCount) })
         }
     }
 
@@ -419,26 +530,33 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             background = if (compact) getDrawable(R.drawable.bg_row) else getDrawable(R.drawable.bg_card)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
+            if (!compact) elevation = dp(1).toFloat()
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+        }
+        val avatarBg = when (e.category) {
+            Category.CREDIT -> R.color.ok_bg
+            Category.PENDING -> R.color.info_bg
+            else -> R.color.warn_bg
         }
         row.addView(TextView(this).apply {
             text = e.category.emoji
-            textSize = 18f
+            textSize = 19f
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
-            background = rounded(color(R.color.surface_alt), 999f)
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+            background = rounded(color(avatarBg), 999f)
         })
         row.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(10) }
             addView(TextView(context).apply {
-                text = if (e.isNotification) "${e.senderName} · 🔔" else e.senderName
-                textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(color(R.color.text))
+                text = e.senderName
+                textSize = 15f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); setTextColor(color(R.color.text))
             })
             addView(TextView(context).apply {
                 text = buildString {
+                    append(MessageFormatter.sourceTag(e.source)).append(" · ")
                     append(e.category.labelAr).append(" · ").append(MessageFormatter.formatClock(e.receivedAt))
                     if (compact && !MessageFormatter.sameDay(e.receivedAt, now)) append(" · ").append(MessageFormatter.dayLabel(e.receivedAt, now))
                     if (e.status == Store.Status.SENT && e.sentAt - e.receivedAt > MessageFormatter.LATE_THRESHOLD_MS) append(" · ⏳ متأخرة")
@@ -684,7 +802,7 @@ class MainActivity : Activity() {
         val card = v<View>(R.id.updateCard)
         if (r == null) { if (!updating) card.visibility = View.GONE; return }
         card.visibility = View.VISIBLE
-        card.background = rounded(color(R.color.info_bg), 14f, color(R.color.info))
+        card.background = rounded(color(R.color.info_bg), 20f, color(R.color.info))
         v<TextView>(R.id.updateTitle).text = "🆕 تحديث متوفر: الإصدار ${r.versionName} (لديك ${Updater.installedVersion(this)})"
         v<TextView>(R.id.updateNotes).apply {
             text = r.notes.ifBlank { "تحسينات وإصلاحات." }
@@ -732,8 +850,12 @@ class MainActivity : Activity() {
         showResult(R.id.updateProgress, Tone.INFO, "⬇️ جارٍ التنزيل… 0%")
         thread {
             try {
+                runOnUiThread { v<ProgressBar>(R.id.updateBar).apply { visibility = View.VISIBLE; progress = 0 } }
                 val apk = Updater.download(this, r) { pct ->
-                    runOnUiThread { showResult(R.id.updateProgress, Tone.INFO, "⬇️ جارٍ التنزيل… $pct%") }
+                    runOnUiThread {
+                        v<ProgressBar>(R.id.updateBar).progress = pct
+                        showResult(R.id.updateProgress, Tone.INFO, "⬇️ جارٍ التنزيل… $pct%")
+                    }
                 }
                 runOnUiThread { showResult(R.id.updateProgress, Tone.OK, "✅ تم التنزيل والتحقق. أكّد التثبيت في نافذة أندرويد ← «تحديث».") }
                 Updater.install(this, apk)
@@ -749,6 +871,39 @@ class MainActivity : Activity() {
     // =====================================================================
     // إشعارات التطبيقات
     // =====================================================================
+    private fun fadeIn(view: View, index: Int) {
+        view.alpha = 0f; view.translationY = dp(10).toFloat()
+        view.animate().alpha(1f).translationY(0f).setStartDelay((index * 35L).coerceAtMost(300)).setDuration(220).start()
+    }
+
+    /** يقترح التطبيقات التي وصلت منها إشعارات مؤخراً (الأسماء فقط) لإضافتها بضغطة. */
+    private fun addFromRecentNotifications() {
+        val selected = settings.notificationApps
+        val recent = NotificationSource.diagnostics(this).recentPackages.filter { it !in selected && it != packageName }
+        if (recent.isEmpty()) {
+            info("لا توجد إشعارات حديثة", if (NotificationSource.hasAccess(this))
+                "لم تصل إشعارات من تطبيقات أخرى بعد.\n\nاطلب من أحد تحويل مبلغ بسيط لك على المحفظة (مثل فلوسك)، ثم ارجع لهذه الشاشة."
+            else "امنح صلاحية قراءة الإشعارات أولاً.")
+            return
+        }
+        val labels = recent.map { NotificationSource.appLabel(this, it) }
+        val chosen = BooleanArray(recent.size) { false }
+        AlertDialog.Builder(this)
+            .setTitle("تطبيقات أرسلت إشعارات مؤخراً")
+            .setMultiChoiceItems(labels.toTypedArray(), chosen) { _, i, on -> chosen[i] = on }
+            .setPositiveButton("إضافة") { _, _ ->
+                val add = recent.filterIndexed { i, _ -> chosen[i] }
+                if (add.isNotEmpty()) {
+                    settings.notificationApps = selected + add
+                    toast("أُضيف ${add.size} تطبيق ✓")
+                    Heartbeat.runNow(this) { runOnUiThread { refresh() } }
+                    refresh()
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
     private fun requestNotificationAccess() {
         confirm(
             "صلاحية قراءة الإشعارات",
@@ -806,7 +961,8 @@ class MainActivity : Activity() {
                         background = getDrawable(R.drawable.bg_row)
                         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
                         addView(TextView(context).apply {
-                            text = "${smp.category.emoji} ${smp.app} · ${smp.category.labelAr} · " + (if (smp.sent) "أُرسل ✅" else "لم يُرسل")
+                            text = if (smp.note.isNotBlank()) "⚪ ${smp.app} · ${smp.note}"
+                                else "${smp.category.emoji} ${smp.app} · ${smp.category.labelAr} · " + (if (smp.sent) "أُرسل ✅" else "لم يُرسل")
                             setTypeface(null, Typeface.BOLD); textSize = 13f
                             setTextColor(color(if (smp.sent) R.color.ok else R.color.text2))
                         })

@@ -127,19 +127,26 @@ object Store {
      * آخر 40 إشعاراً من التطبيقات المختارة مع تصنيفها، لمساعدة المستخدم على ضبط القواعد.
      * محلية فقط ولا تُرسل. نص رموز التحقق لا يُحفظ أبداً.
      */
-    data class NotificationSample(val at: Long, val app: String, val text: String, val category: Category, val sent: Boolean)
+    data class NotificationSample(
+        val at: Long, val app: String, val text: String, val category: Category, val sent: Boolean,
+        /** سبب التجاهل قبل التصنيف (إشعار دائم/بلا نص)، فارغ إن صُنّف عادياً. */
+        val note: String = "",
+    )
 
     private const val SAMPLES_MAX = 40
 
     fun addNotificationSample(ctx: Context, s: NotificationSample) = synchronized(lock) {
         val o = JSONObject().put("at", s.at).put("app", s.app).put("category", s.category.name).put("sent", s.sent)
-            .put("text", if (s.category == Category.BLOCK_SECRET) "" else s.text)
+            .put("text", if (s.category == Category.BLOCK_SECRET) "" else s.text).put("note", s.note)
         writeArray(ctx, "notif_samples.json", (listOf(o) + readArray(ctx, "notif_samples.json")).take(SAMPLES_MAX))
     }
 
     fun notificationSamples(ctx: Context): List<NotificationSample> = synchronized(lock) {
         readArray(ctx, "notif_samples.json").map {
-            NotificationSample(it.getLong("at"), it.getString("app"), it.optString("text"), Category.valueOf(it.getString("category")), it.optBoolean("sent"))
+            NotificationSample(
+                it.getLong("at"), it.getString("app"), it.optString("text"), Category.valueOf(it.getString("category")),
+                it.optBoolean("sent"), it.optString("note"),
+            )
         }
     }
 

@@ -18,7 +18,7 @@ class PipelineTest {
         val t = at(2026, 11, 1, 20, 23)
         val out = MessageFormatter.format(Category.CREDIT, "KuraimiIMB", "<#> & x رصيدك44,050.39YER", t, "تلفون محمد")
         assertEquals(
-            "💰 <b>الكريمي</b>\n<blockquote>&lt;#&gt; &amp; x رصيدك44,050.39YER</blockquote>\n🕘 08:23 م · 01/11/2026 · 📱 تلفون محمد",
+            "💰 <b>الكريمي</b> · 📩 SMS\n<blockquote>&lt;#&gt; &amp; x رصيدك44,050.39YER</blockquote>\n🕘 08:23 م · 01/11/2026 · 📱 تلفون محمد",
             out,
         )
     }
