@@ -54,6 +54,7 @@ class MainActivity : Activity() {
     private var tab = Tab.HOME
     private var logFilter: Store.Status? = null
     private var tokenVisible = false
+    private var storeTokenVisible = false
     private var suppressSwitch = false
     private var loadingFields = false
 
@@ -63,6 +64,7 @@ class MainActivity : Activity() {
     private val tokenEdit by lazy { v<EditText>(R.id.tokenEdit) }
     private val chatEdit by lazy { v<EditText>(R.id.chatEdit) }
     private val phoneEdit by lazy { v<EditText>(R.id.phoneEdit) }
+    private val storeTokenEdit by lazy { v<EditText>(R.id.storeTokenEdit) }
     private val sendersEdit by lazy { v<EditText>(R.id.sendersEdit) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -106,8 +108,10 @@ class MainActivity : Activity() {
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
             override fun afterTextChanged(s: Editable?) { if (!loadingFields) onFieldsChanged() }
         }
-        listOf(tokenEdit, chatEdit, phoneEdit, sendersEdit).forEach { it.addTextChangedListener(watcher) }
+        listOf(tokenEdit, chatEdit, phoneEdit, storeTokenEdit, sendersEdit).forEach { it.addTextChangedListener(watcher) }
         v<TextView>(R.id.btnShowToken).setOnClickListener { toggleToken() }
+        v<TextView>(R.id.btnShowStoreToken).setOnClickListener { toggleStoreToken() }
+        v<TextView>(R.id.btnCheckStore).setOnClickListener { checkStoreLink() }
         v<TextView>(R.id.btnCheck).setOnClickListener { checkConnection() }
         v<TextView>(R.id.btnSave).setOnClickListener { saveSettings() }
         v<TextView>(R.id.btnDefaults).setOnClickListener {
@@ -162,6 +166,7 @@ class MainActivity : Activity() {
         if (!hasPerm(Manifest.permission.RECEIVE_SMS)) requestSms()
         Heartbeat.schedule(this)
         Heartbeat.runNow(this) { runOnUiThread { refresh() } }
+        StorePresence.sync(this)
     }
 
     override fun onResume() {
@@ -371,10 +376,30 @@ class MainActivity : Activity() {
         }
 
         // ---- سطر المؤشّر ----
-        v<TextView>(R.id.heartbeatLine).text = when {
+        val stLink = StorePresence.state(this)
+        val hbBase = when {
             s.hb.lastOkAt == 0L -> "📌 مؤشّر الحالة في القناة: لم يُحدَّث بعد"
             else -> "📌 مؤشّر الحالة في القناة: آخر تحديث ${MessageFormatter.ago(s.hb.lastOkAt, now)} (${MessageFormatter.formatClock(s.hb.lastOkAt)})"
         }
+        val storeLine = when {
+            !stLink.linked -> ""
+            stLink.wsConnected -> "\n📡 المتجر: 🟢 متصل مباشر${if (stLink.deviceName.isNotBlank()) " (${stLink.deviceName})" else ""}"
+            stLink.lastOkAt > 0 && now - stLink.lastOkAt <= 90_000L -> "\n📡 المتجر: 🟢 متصل (Heartbeat)"
+            else -> "\n📡 المتجر: 🔴 غير متصل حالياً"
+        }
+        v<TextView>(R.id.heartbeatLine).text = hbBase + storeLine
+
+        // ---- حالة ربط المتجر في الإعدادات ----
+        val (sTone, sTxt) = when {
+            !stLink.linked -> Tone.INFO to "غير مربوط بالمتجر بعد — الصق مفتاح الجهاز (rdr_...) واضغط حفظ."
+            !settings.enabled -> Tone.WARN to "⏸️ الربط متوقف لأن الإرسال موقوف في التطبيق."
+            stLink.wsConnected -> Tone.OK to "🟢 متصل بالمتجر مباشرة (WebSocket)${if (stLink.deviceName.isNotBlank()) " · ${stLink.deviceName}" else ""}"
+            stLink.lastOkAt > 0 && now - stLink.lastOkAt <= 90_000L ->
+                Tone.OK to "🟢 متصل بالمتجر (Heartbeat) · آخر نبضة ${MessageFormatter.ago(stLink.lastOkAt, now)}"
+            stLink.error.isNotBlank() -> Tone.BAD to "❌ ${stLink.error}"
+            else -> Tone.WARN to "⏳ جارٍ الاتصال بسيرفر المتجر…"
+        }
+        showResult(R.id.storeLinkStatus, sTone, sTxt)
 
         // ---- السجل ----
         if (tab == Tab.LOG) renderLog(s.log, now)
@@ -587,6 +612,7 @@ class MainActivity : Activity() {
         tokenEdit.setText(settings.token)
         chatEdit.setText(settings.chatId)
         phoneEdit.setText(settings.phoneName)
+        storeTokenEdit.setText(settings.storeDeviceToken)
         sendersEdit.setText(settings.sendersText)
         loadingFields = false
         onFieldsChanged()
@@ -596,6 +622,7 @@ class MainActivity : Activity() {
         tokenEdit.text.toString().trim() != settings.token ||
             chatEdit.text.toString().trim() != settings.chatId ||
             phoneEdit.text.toString().trim() != settings.phoneName ||
+            storeTokenEdit.text.toString().trim() != settings.storeDeviceToken ||
             Senders.parse(sendersEdit.text.toString()) != Senders.parse(settings.sendersText)
 
     private fun onFieldsChanged() {
@@ -612,13 +639,45 @@ class MainActivity : Activity() {
         v<TextView>(R.id.btnShowToken).text = if (tokenVisible) "🙈" else "👁"
     }
 
+    private fun toggleStoreToken() {
+        storeTokenVisible = !storeTokenVisible
+        val pos = storeTokenEdit.selectionEnd
+        storeTokenEdit.inputType = InputType.TYPE_CLASS_TEXT or
+            if (storeTokenVisible) InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_TEXT_VARIATION_PASSWORD
+        storeTokenEdit.setSelection(pos.coerceIn(0, storeTokenEdit.text.length))
+        v<TextView>(R.id.btnShowStoreToken).text = if (storeTokenVisible) "🙈" else "👁"
+    }
+
+    private fun checkStoreLink() {
+        if (isDirty() && !saveSettings(silent = true)) return
+        if (!settings.isStoreLinked) {
+            showResult(R.id.storeLinkStatus, Tone.BAD, "❌ الصق مفتاح الجهاز (rdr_...) من لوحة تحكم المتجر أولاً.")
+            return
+        }
+        showResult(R.id.storeLinkStatus, Tone.INFO, "⏳ جارٍ فحص الربط مع المتجر…")
+        thread {
+            val res = StorePresence.sendHeartbeatSync(this)
+            if (res.ok) StorePresence.sync(this)
+            runOnUiThread {
+                if (res.ok) {
+                    val bat = res.battery?.let { " · البطارية $it%" } ?: ""
+                    showResult(R.id.storeLinkStatus, Tone.OK, "✅ متصل بالمتجر بنجاح: ${res.deviceName.ifBlank { settings.phoneName }}$bat")
+                } else {
+                    showResult(R.id.storeLinkStatus, Tone.BAD, "❌ ${res.error}")
+                }
+            }
+        }
+    }
+
     /** يتحقق من الحقول ويعرض الخطأ تحت الحقل نفسه. */
     private fun validate(): Boolean {
         var ok = true
         val token = tokenEdit.text.toString().trim()
         val chat = chatEdit.text.toString().trim()
+        val storeTok = storeTokenEdit.text.toString().trim()
         if (token.isNotEmpty() && !TOKEN_RE.matches(token)) { tokenEdit.error = "صيغة التوكن غير صحيحة (مثال: 123456789:AA…)"; ok = false }
         if (chat.isNotEmpty() && !CHAT_RE.matches(chat)) { chatEdit.error = "يجب أن يكون رقماً مثل ‎-100… أو @اسم_القناة"; ok = false }
+        if (storeTok.isNotEmpty() && !storeTok.startsWith("rdr_")) { storeTokenEdit.error = "مفتاح الجهاز يجب أن يبدأ بـ rdr_"; ok = false }
         if (Senders.parse(sendersEdit.text.toString()).isEmpty()) { sendersEdit.error = "القائمة فارغة — لن تُرسل أي رسالة"; ok = false }
         return ok
     }
@@ -629,10 +688,18 @@ class MainActivity : Activity() {
         settings.token = tokenEdit.text.toString()
         settings.chatId = chatEdit.text.toString()
         settings.phoneName = phoneEdit.text.toString()
+        settings.storeDeviceToken = storeTokenEdit.text.toString()
         settings.sendersText = Senders.parse(sendersEdit.text.toString()).joinToString("\n")
         loadFields()
         SendWorker.schedule(this, force = true)
         Heartbeat.runNow(this) { runOnUiThread { refresh() } }
+        StorePresence.sync(this)
+        if (settings.isStoreLinked && settings.enabled) {
+            thread {
+                StorePresence.sendHeartbeatSync(this)
+                runOnUiThread { if (!isFinishing) refresh() }
+            }
+        }
         if (!silent) toast(if (chatChanged) "تم الحفظ — سيُنشأ مؤشّر حالة في القناة الجديدة" else "تم الحفظ ✓")
         refresh()
         return true
@@ -688,6 +755,7 @@ class MainActivity : Activity() {
     // =====================================================================
     private fun setEnabled(on: Boolean) {
         settings.enabled = on
+        StorePresence.sync(this)
         refresh()
         Heartbeat.runNow(this) { runOnUiThread { refresh() } }
         toast(if (on) "تم تشغيل الإرسال ▶️" else "تم إيقاف الإرسال ⏸️")

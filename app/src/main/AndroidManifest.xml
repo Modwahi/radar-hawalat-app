@@ -72,6 +72,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".app.StorePingReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".app.BootReceiver"
             android:exported="true">
             <intent-filter>

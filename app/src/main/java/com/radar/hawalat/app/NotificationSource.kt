@@ -56,6 +56,7 @@ class NotificationSource : NotificationListenerService() {
 
     override fun onListenerConnected() {
         prefs(applicationContext).edit().putBoolean(K_CONNECTED, true).putLong(K_CONNECTED_AT, System.currentTimeMillis()).apply()
+        StorePresence.sync(applicationContext)
     }
 
     override fun onListenerDisconnected() {

@@ -43,10 +43,23 @@ class AppSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean(K_NOTIF_OTHER, false)
         set(v) = prefs.edit().putBoolean(K_NOTIF_OTHER, v).apply()
 
+    /** مفتاح ربط الجهاز بسيرفر المتجر (rdr_...) لإعلان حالة الاتصال والبطارية. */
+    var storeDeviceToken: String
+        get() = prefs.getString(K_STORE_TOKEN, "") ?: ""
+        set(v) = prefs.edit().putString(K_STORE_TOKEN, v.trim()).apply()
+
+    /** رابط API المتجر (الافتراضي: https://api.datausf.com). */
+    var storeApiUrl: String
+        get() = prefs.getString(K_STORE_API, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_STORE_API
+        set(v) = prefs.edit().putString(K_STORE_API, v.trim()).apply()
+
+    val isStoreLinked: Boolean get() = storeDeviceToken.isNotBlank()
+
     val isConfigured: Boolean get() = token.isNotBlank() && chatId.isNotBlank()
 
     companion object {
         const val DEFAULT_PHONE = "تلفوني"
+        const val DEFAULT_STORE_API = "https://api.datausf.com"
         val DEFAULT_SENDERS_TEXT: String = Rules.DEFAULT_SENDERS.joinToString("\n")
 
         private const val FILE = "radar_secure_settings"
@@ -57,6 +70,8 @@ class AppSettings private constructor(private val prefs: SharedPreferences) {
         private const val K_SENDERS = "senders"
         private const val K_NOTIF_APPS = "notif_apps"
         private const val K_NOTIF_OTHER = "notif_send_other"
+        private const val K_STORE_TOKEN = "store_device_token"
+        private const val K_STORE_API = "store_api_url"
 
         @Volatile private var instance: AppSettings? = null
 

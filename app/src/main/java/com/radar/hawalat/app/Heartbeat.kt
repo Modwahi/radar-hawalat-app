@@ -132,6 +132,7 @@ class HeartbeatReceiver : BroadcastReceiver() {
         thread(name = "radar-heartbeat") {
             try {
                 Heartbeat.beat(app)
+                StorePresence.sync(app)
                 if (Store.outboxSize(app) > 0) SendWorker.schedule(app)
                 // فحص التحديثات في الخلفية (مرة كل 6 ساعات) ليظهر الإشعار عند فتح التطبيق.
                 if (Updater.shouldAutoCheck(app)) Updater.check(app)

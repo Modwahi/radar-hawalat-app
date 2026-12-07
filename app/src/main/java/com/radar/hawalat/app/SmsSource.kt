@@ -51,6 +51,7 @@ class BootReceiver : BroadcastReceiver() {
                         val app = context.applicationContext
                         Heartbeat.schedule(app) // المنبّهات تُمسح عند إعادة التشغيل
                         Heartbeat.beat(app)
+                        StorePresence.sync(app)
                         if (Store.outboxSize(app) > 0) SendWorker.schedule(app)
                     } finally {
                         pending.finish()
