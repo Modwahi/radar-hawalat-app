@@ -474,11 +474,17 @@
                         <EditText android:id="@+id/phoneEdit" style="@style/Field" android:inputType="text" />
                     </LinearLayout>
 
-                    <!-- ربط المتجر (WebSocket + Heartbeat) -->
+                    <!-- ربط المتجر (تلقائي بموافقة بضغطة زر) -->
                     <LinearLayout style="@style/Card">
-                        <TextView style="@style/Section" android:text="📡  ربط المتجر (حالة الاتصال)" />
-                        <TextView style="@style/Hint" android:text="الصق مفتاح الجهاز من لوحة تحكم المتجر ← الدفع والعملات ليعرف المتجر أن هذا التلفون متصل بالإنترنت ويفعّل الشحن الفوري تلقائياً." />
-                        <TextView style="@style/Label" android:text="مفتاح جهاز الرادار (Device Token)" />
+                        <TextView style="@style/Section" android:text="📡  ربط المتجر (تلقائي)" />
+                        <TextView style="@style/Hint" android:text="يطلب التطبيق الربط تلقائياً بدون نسخ أي مفتاح — فقط اضغط «✅ اعتماد الجهاز» من لوحة التحكم أو تيليجرام." />
+                        <TextView
+                            android:id="@+id/storeLinkStatus"
+                            style="@style/Body"
+                            android:layout_marginTop="10dp"
+                            android:padding="12dp" />
+                        <TextView android:id="@+id/btnCheckStore" style="@style/BtnOutline" android:layout_marginTop="10dp" android:text="🔄  فحص / تحديث الربط مع المتجر" />
+                        <TextView style="@style/Label" android:text="مفتاح الجهاز (تلقائي — أو الصق يدوياً)" />
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -489,7 +495,7 @@
                                 style="@style/Field"
                                 android:layout_width="0dp"
                                 android:layout_weight="1"
-                                android:hint="rdr_…"
+                                android:hint="يُملأ تلقائياً بعد الربط"
                                 android:inputType="textPassword"
                                 android:textDirection="ltr" />
                             <TextView
@@ -502,12 +508,6 @@
                                 android:text="👁"
                                 android:textSize="18sp" />
                         </LinearLayout>
-                        <TextView
-                            android:id="@+id/storeLinkStatus"
-                            style="@style/Body"
-                            android:layout_marginTop="10dp"
-                            android:padding="12dp" />
-                        <TextView android:id="@+id/btnCheckStore" style="@style/BtnOutline" android:layout_marginTop="10dp" android:text="🩺  فحص ربط المتجر الآن" />
                     </LinearLayout>
 
                     <!-- المرسلون -->

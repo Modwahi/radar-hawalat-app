@@ -53,7 +53,22 @@ class AppSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getString(K_STORE_API, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_STORE_API
         set(v) = prefs.edit().putString(K_STORE_API, v.trim()).apply()
 
-    val isStoreLinked: Boolean get() = storeDeviceToken.isNotBlank()
+    /** معرّف فريد ثابت لهذا التلفون يُستخدم للربط التلقائي بدون نسخ أي مفتاح. */
+    val pairId: String
+        get() {
+            val cur = prefs.getString(K_PAIR_ID, null)
+            if (!cur.isNullOrBlank()) return cur
+            val gen = java.util.UUID.randomUUID().toString()
+            prefs.edit().putString(K_PAIR_ID, gen).apply()
+            return gen
+        }
+
+    /** حالة الربط التلقائي: "" | "pending" | "approved" | "rejected" */
+    var storePairStatus: String
+        get() = prefs.getString(K_STORE_PAIR_STATUS, "") ?: ""
+        set(v) = prefs.edit().putString(K_STORE_PAIR_STATUS, v.trim()).apply()
+
+    val isStoreLinked: Boolean get() = storeDeviceToken.isNotBlank() && storePairStatus != "pending" && storePairStatus != "rejected"
 
     val isConfigured: Boolean get() = token.isNotBlank() && chatId.isNotBlank()
 
@@ -72,6 +87,8 @@ class AppSettings private constructor(private val prefs: SharedPreferences) {
         private const val K_NOTIF_OTHER = "notif_send_other"
         private const val K_STORE_TOKEN = "store_device_token"
         private const val K_STORE_API = "store_api_url"
+        private const val K_PAIR_ID = "store_pair_id"
+        private const val K_STORE_PAIR_STATUS = "store_pair_status"
 
         @Volatile private var instance: AppSettings? = null
 

@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
+import android.os.Build
 import android.os.SystemClock
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -67,19 +68,27 @@ object StorePresence {
 
     data class State(
         val linked: Boolean,
+        val pairStatus: String,
         val wsConnected: Boolean,
         val lastOkAt: Long,
         val deviceName: String,
         val error: String,
     )
 
-    data class CheckResult(val ok: Boolean, val deviceName: String = "", val battery: Int? = null, val error: String = "")
+    data class CheckResult(
+        val ok: Boolean,
+        val status: String = "",
+        val deviceName: String = "",
+        val battery: Int? = null,
+        val error: String = "",
+    )
 
     fun state(ctx: Context): State {
         val s = AppSettings.get(ctx)
         val p = prefs(ctx)
         return State(
             linked = s.isStoreLinked,
+            pairStatus = s.storePairStatus,
             wsConnected = wsConnected && s.isStoreLinked && s.enabled,
             lastOkAt = p.getLong(K_LAST_OK, 0L),
             deviceName = p.getString(K_NAME, "") ?: "",
@@ -87,16 +96,31 @@ object StorePresence {
         )
     }
 
-    /** يزامن حالة الربط مع الإعدادات الحالية (يشغّل WebSocket + Alarm عند التفعيل، ويوقفهما عند التعطيل). */
+    /** يزامن حالة الربط مع الإعدادات الحالية: يطلب ربطاً تلقائياً عند عدم وجود مفتاح، أو يشغّل WebSocket + Alarm عند الاعتماد. */
     fun sync(ctx: Context) {
         val app = ctx.applicationContext
         val s = AppSettings.get(app)
-        if (!s.isStoreLinked || !s.enabled) {
+        if (!s.enabled) {
             stop(app)
             return
         }
+        if (s.storePairStatus == "rejected" && s.storeDeviceToken.isBlank()) {
+            stop(app)
+            return
+        }
+        if (s.isStoreLinked) {
+            scheduleAlarm(app)
+            ensureWebSocket(app)
+            return
+        }
+        // ربط تلقائي: إذا لم يوجد مفتاح بعد أو بانتظار الموافقة -> نرسل طلب الربط أو نفحص الموافقة
         scheduleAlarm(app)
-        ensureWebSocket(app)
+        thread(name = "radar-store-pair") {
+            val res = requestOrPollPairSync(app)
+            if (res.ok && res.status == "approved") {
+                ensureWebSocket(app)
+            }
+        }
     }
 
     fun stop(ctx: Context) {
@@ -232,6 +256,55 @@ object StorePresence {
         }
     }
 
+    /** يرسل طلب ربط تلقائي أو يفحص هل تم اعتماد الجهاز من الإدارة (/v1/radar/pair). */
+    fun requestOrPollPairSync(ctx: Context): CheckResult {
+        val app = ctx.applicationContext
+        val s = AppSettings.get(app)
+        if (!s.enabled) return CheckResult(false, error = "الإرسال موقوف في التطبيق")
+
+        val bat = batteryPercent(app)
+        val j = JSONObject().apply {
+            put("pair_id", s.pairId)
+            put("name", s.phoneName)
+            put("model", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
+            put("app_version", appVersion(app))
+            if (bat != null) put("battery", bat)
+        }
+        val url = "${s.storeApiUrl.trimEnd('/')}/v1/radar/pair"
+        val req = Request.Builder().url(url).post(j.toString().toRequestBody(JSON_MT)).build()
+        return try {
+            httpClient.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (resp.isSuccessful) {
+                    val obj = JSONObject(raw)
+                    val st = obj.optString("status", "pending")
+                    val name = obj.optString("name", "")
+                    val newTok = obj.optString("token", "")
+                    if (newTok.startsWith("rdr_")) {
+                        s.storeDeviceToken = newTok
+                    }
+                    s.storePairStatus = st
+                    if (st == "approved") {
+                        saveOk(app, name.takeIf { it.isNotBlank() })
+                    } else if (st == "rejected") {
+                        saveError(app, "تم رفض هذا الجهاز من الإدارة")
+                    } else {
+                        saveError(app, "")
+                    }
+                    CheckResult(true, status = st, deviceName = name, battery = bat)
+                } else {
+                    val err = "تعذّر طلب الربط (${resp.code})"
+                    saveError(app, err)
+                    CheckResult(false, battery = bat, error = err)
+                }
+            }
+        } catch (e: Exception) {
+            val err = e.message ?: "تعذّر الوصول إلى السيرفر"
+            saveError(app, err)
+            CheckResult(false, battery = bat, error = err)
+        }
+    }
+
     /** يرسل نبضة HTTP فورية (/v1/radar/heartbeat) — يُستدعى من خيط خلفي فقط. */
     fun sendHeartbeatSync(ctx: Context): CheckResult {
         val app = ctx.applicationContext
@@ -316,13 +389,22 @@ class StorePingReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
         val s = AppSettings.get(app)
-        if (!s.isStoreLinked || !s.enabled) return
+        if (!s.enabled) return
+        if (s.storePairStatus == "rejected" && s.storeDeviceToken.isBlank()) return
         StorePresence.scheduleAlarm(app)
         val pending = goAsync()
         thread(name = "radar-store-ping") {
             try {
-                StorePresence.sendHeartbeatSync(app)
-                StorePresence.ensureWebSocket(app)
+                if (s.isStoreLinked) {
+                    StorePresence.sendHeartbeatSync(app)
+                    StorePresence.ensureWebSocket(app)
+                } else {
+                    val res = StorePresence.requestOrPollPairSync(app)
+                    if (res.ok && res.status == "approved") {
+                        StorePresence.sendHeartbeatSync(app)
+                        StorePresence.ensureWebSocket(app)
+                    }
+                }
             } finally {
                 pending.finish()
             }

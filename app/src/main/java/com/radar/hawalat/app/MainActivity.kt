@@ -382,6 +382,8 @@ class MainActivity : Activity() {
             else -> "📌 مؤشّر الحالة في القناة: آخر تحديث ${MessageFormatter.ago(s.hb.lastOkAt, now)} (${MessageFormatter.formatClock(s.hb.lastOkAt)})"
         }
         val storeLine = when {
+            stLink.pairStatus == "pending" -> "\n📡 المتجر: ⏳ بانتظار موافقة الإدارة"
+            stLink.pairStatus == "rejected" -> "\n📡 المتجر: ❌ مرفوض من الإدارة"
             !stLink.linked -> ""
             stLink.wsConnected -> "\n📡 المتجر: 🟢 متصل مباشر${if (stLink.deviceName.isNotBlank()) " (${stLink.deviceName})" else ""}"
             stLink.lastOkAt > 0 && now - stLink.lastOkAt <= 90_000L -> "\n📡 المتجر: 🟢 متصل (Heartbeat)"
@@ -391,8 +393,10 @@ class MainActivity : Activity() {
 
         // ---- حالة ربط المتجر في الإعدادات ----
         val (sTone, sTxt) = when {
-            !stLink.linked -> Tone.INFO to "غير مربوط بالمتجر بعد — الصق مفتاح الجهاز (rdr_...) واضغط حفظ."
             !settings.enabled -> Tone.WARN to "⏸️ الربط متوقف لأن الإرسال موقوف في التطبيق."
+            stLink.pairStatus == "pending" -> Tone.WARN to "⏳ تم إرسال طلب ربط تلقائي للمتجر — افتح لوحة التحكم أو تيليجرام واضغط «✅ اعتماد الجهاز»."
+            stLink.pairStatus == "rejected" -> Tone.BAD to "❌ تم رفض هذا الجهاز من الإدارة."
+            !stLink.linked -> Tone.INFO to "⏳ جارٍ طلب الربط التلقائي بالمتجر…"
             stLink.wsConnected -> Tone.OK to "🟢 متصل بالمتجر مباشرة (WebSocket)${if (stLink.deviceName.isNotBlank()) " · ${stLink.deviceName}" else ""}"
             stLink.lastOkAt > 0 && now - stLink.lastOkAt <= 90_000L ->
                 Tone.OK to "🟢 متصل بالمتجر (Heartbeat) · آخر نبضة ${MessageFormatter.ago(stLink.lastOkAt, now)}"
@@ -650,12 +654,36 @@ class MainActivity : Activity() {
 
     private fun checkStoreLink() {
         if (isDirty() && !saveSettings(silent = true)) return
-        if (!settings.isStoreLinked) {
-            showResult(R.id.storeLinkStatus, Tone.BAD, "❌ الصق مفتاح الجهاز (rdr_...) من لوحة تحكم المتجر أولاً.")
-            return
-        }
         showResult(R.id.storeLinkStatus, Tone.INFO, "⏳ جارٍ فحص الربط مع المتجر…")
         thread {
+            if (!settings.isStoreLinked) {
+                val pr = StorePresence.requestOrPollPairSync(this)
+                if (pr.ok && pr.status == "approved") {
+                    StorePresence.sync(this)
+                    val hb = StorePresence.sendHeartbeatSync(this)
+                    runOnUiThread {
+                        if (hb.ok) {
+                            val bat = hb.battery?.let { " · البطارية $it%" } ?: ""
+                            showResult(R.id.storeLinkStatus, Tone.OK, "✅ تم الاعتماد والاتصال بالمتجر: ${hb.deviceName.ifBlank { settings.phoneName }}$bat")
+                        } else {
+                            showResult(R.id.storeLinkStatus, Tone.WARN, "✅ تم اعتماد الجهاز — جارٍ الاتصال…")
+                        }
+                        refresh()
+                    }
+                    return@thread
+                }
+                runOnUiThread {
+                    when {
+                        pr.ok && pr.status == "pending" ->
+                            showResult(R.id.storeLinkStatus, Tone.WARN, "⏳ طلب الربط وصل للمتجر — افتح لوحة التحكم أو تيليجرام واضغط «✅ اعتماد الجهاز».")
+                        pr.ok && pr.status == "rejected" ->
+                            showResult(R.id.storeLinkStatus, Tone.BAD, "❌ تم رفض هذا الجهاز من الإدارة.")
+                        else -> showResult(R.id.storeLinkStatus, Tone.BAD, "❌ ${pr.error}")
+                    }
+                    refresh()
+                }
+                return@thread
+            }
             val res = StorePresence.sendHeartbeatSync(this)
             if (res.ok) StorePresence.sync(this)
             runOnUiThread {
@@ -665,6 +693,7 @@ class MainActivity : Activity() {
                 } else {
                     showResult(R.id.storeLinkStatus, Tone.BAD, "❌ ${res.error}")
                 }
+                refresh()
             }
         }
     }
@@ -685,10 +714,16 @@ class MainActivity : Activity() {
     private fun saveSettings(silent: Boolean = false): Boolean {
         if (!validate()) { toast("صحّح الحقول المعلّمة أولاً"); return false }
         val chatChanged = chatEdit.text.toString().trim() != settings.chatId
+        val manualTokChanged = storeTokenEdit.text.toString().trim() != settings.storeDeviceToken
         settings.token = tokenEdit.text.toString()
         settings.chatId = chatEdit.text.toString()
         settings.phoneName = phoneEdit.text.toString()
         settings.storeDeviceToken = storeTokenEdit.text.toString()
+        if (manualTokChanged && settings.storeDeviceToken.startsWith("rdr_")) {
+            settings.storePairStatus = "approved"
+        } else if (manualTokChanged && settings.storeDeviceToken.isBlank()) {
+            settings.storePairStatus = ""
+        }
         settings.sendersText = Senders.parse(sendersEdit.text.toString()).joinToString("\n")
         loadFields()
         SendWorker.schedule(this, force = true)
